@@ -75,8 +75,10 @@ button{border-radius:99px}
 <div class="bar tools">
   <button id="tabAll" aria-pressed="true">All notes</button>
   <button id="tabMine" aria-pressed="false">My notes</button>
+  <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+  <button id="refresh" aria-label="Refresh">⟳</button>
   <select id="sort" aria-label="Sort by">
-    <option value="new">⇅ New</option><option value="old">⇅ Old</option><option value="az">⇅ A–Z</option>
+    <option value="new">⇅ New</option><option value="old">⇅ Old</option><option value="az">⇅ A–Z</option><option value="popular">🔥 Popular</option><option value="open">Open</option><option value="locked">🔒 Locked</option>
   </select>
 </div>
 <p id="status" role="status">Loading notes…</p>
@@ -108,6 +110,8 @@ button{border-radius:99px}
   <input name="author" placeholder="Your name (optional)" maxlength="40">
   <p><label><input type="checkbox" name="locked"> Lock with a code (the title stays visible)</label></p>
   <input name="code" type="password" placeholder="Code, 6+ characters" minlength="6" maxlength="64" hidden>
+  <select name="category" aria-label="Category"><option value="">No category (optional)</option></select>
+  <p><label><input type="checkbox" name="comments"> Allow comments</label></p>
   <p id="error" role="alert"></p>
   <div class="bar"><button type="button" id="cancel">Cancel</button><button id="publish">Publish</button></div>
 </form>
@@ -136,19 +140,21 @@ async function api(data) {
 function render() {
   const sort = $("sort").value;
   const list = notes
-    .filter((n) => (!onlyMine || mine[n.id]))
-    .sort((a, b) => sort === "az" ? a.title.localeCompare(b.title) : sort === "old" ? a.created - b.created : b.created - a.created);
-  $("status").textContent = list.length ? "" : (onlyMine ? "Notes you publish from this browser show up here." : "No notes here yet. Put the first one up.");
+    .filter((n) => (!onlyMine || mine[n.id]) && (!$("cat").value || n.category === $("cat").value) && (sort !== "open" || !n.locked) && (sort !== "locked" || n.locked))
+    .sort((a, b) => sort === "popular" ? (b.count || 0) - (a.count || 0) || b.created - a.created : sort === "az" ? a.title.localeCompare(b.title) : sort === "old" ? a.created - b.created : b.created - a.created);
+  $("status").textContent = list.length ? "" : (onlyMine ? "Notes you publish from this browser show up here." : "No notes here. Try another filter or put one up.");
   $("feed").replaceChildren(...list.map(card));
 }
 function card(n, index) {
   let h = 0;
   for (const c of n.id) h = (h + c.charCodeAt(0)) % 4;
   const a = el("article", "", "c" + h + (index === 0 ? " lead" : ""));
-  a.append(el("h2", n.title), el("small", `${n.author || "Anonymous"}, ${new Date(n.created).toLocaleDateString(undefined, { dateStyle: "medium" })}`));
+  a.append(el("h2", n.title), el("small", `${n.author || "Anonymous"}, ${n.category ? n.category + ", " : ""}${new Date(n.created).toLocaleDateString(undefined, { dateStyle: "medium" })}`));
   const actions = el("div", "", "actions");
   const msg = el("p");
   msg.setAttribute("role", "alert");
+  let code = "";
+  const talk = el("div");
   if (!n.locked) {
     const p = el("p", n.body, "body");
     a.append(p);
@@ -167,6 +173,7 @@ function card(n, index) {
       try {
         const { body } = await api({ action: "unlock", id: n.id, code: i.value });
         f.replaceWith(el("p", body, "body"));
+        code = i.value;
       } catch (err) { msg.textContent = err.message; }
     };
     a.append(f);
@@ -189,14 +196,45 @@ function card(n, index) {
     };
     actions.append(del);
   }
-  a.append(actions, msg);
+  if (n.comments) {
+    const open = el("button", `💬 ${n.count || 0}`);
+    open.setAttribute("aria-label", "Comments");
+    const run = async (data) => {
+      msg.textContent = "";
+      try {
+        const { list } = await api({ id: n.id, code, key: adminKey || mine[n.id], ...data });
+        n.count = list.length; open.textContent = `💬 ${n.count}`;
+        thread(list); return true;
+      } catch (err) { msg.textContent = n.locked && !code && !key ? "Unlock the note to see its comments." : err.message; }
+    };
+    const thread = (list) => {
+      const f = el("form", "", "unlock"), i = el("input");
+      i.placeholder = "Add a comment"; i.maxLength = 500; i.required = true;
+      f.append(i, el("button", "Send"));
+      f.onsubmit = async (e) => { e.preventDefault(); f.lastChild.disabled = true; if (!(await run({ action: "comment", text: i.value, author: prefs.pen }))) f.lastChild.disabled = false; };
+      talk.replaceChildren(...list.map((c) => {
+        const p = el("p");
+        p.append(el("b", `${c.author || "Anonymous"}: `), c.text);
+        if (key) {
+          const x = el("button", "✕");
+          x.setAttribute("aria-label", "Delete comment");
+          x.onclick = () => run({ action: "uncomment", comment: c.id });
+          p.append(" ", x);
+        }
+        return p;
+      }), f);
+    };
+    open.onclick = () => talk.hasChildNodes() ? talk.replaceChildren() : run({ action: "comments" });
+    actions.append(open);
+  }
+  a.append(actions, talk, msg);
   return a;
 }
-const SIZES = { Small: "14px", Medium: "16px", Large: "19px", Huge: "22px" };
+const SIZES = { "Very small": "12px", Small: "14px", Medium: "16px", Large: "19px", Huge: "22px" };
 const FONTS = { Bold: '"Bricolage Grotesque",sans-serif', Classic: "Lora,serif", Handwritten: "Caveat,cursive", Simple: "system-ui,sans-serif" };
 const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
 const THEMES = same("Auto", "Light", "Dark"), MOODS = same("Vivid", "Pastel", "Midnight"), LAYOUTS = same("Magazine", "Compact");
-const SORTS = { Newest: "new", Oldest: "old", "A–Z": "az" };
+const SORTS = { Newest: "new", Oldest: "old", "A–Z": "az", Popular: "popular" };
 let prefs = { size: "Medium", font: "Bold", theme: "Auto", mood: "Vivid", layout: "Magazine", sort: "Newest", pen: "" };
 try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem("mindup-prefs")) }; } catch {}
 function applyPrefs() {
@@ -261,7 +299,7 @@ form.onsubmit = async (e) => {
   e.preventDefault();
   $("publish").disabled = true; $("error").textContent = "";
   try {
-    const { ownerKey, ...note } = await api({ title: form.title.value, body: form.body.value, author: form.author.value, locked: form.locked.checked, code: form.code.value });
+    const { ownerKey, ...note } = await api({ title: form.title.value, body: form.body.value, author: form.author.value, locked: form.locked.checked, comments: form.comments.checked, category: form.category.value, code: form.code.value });
     mine[note.id] = ownerKey; saveMine(); notes.push(note);
     form.reset(); form.locked.onchange(); $("editor").close(); render();
   } catch (err) { $("error").textContent = err.message; }
@@ -276,7 +314,16 @@ async function adminLogin() {
 }
 addEventListener("hashchange", adminLogin);
 adminLogin();
-api().then((d) => { notes = d; render(); }).catch((e) => { $("status").textContent = e.message; });
+const CATEGORIES = "Advertisement,Advice,Announcement,Art,Business,Confession,Culture,Diary,Dreams,Education,Events,Faith,Family,Farming,Fashion,Food,Friendship,Health,History,Humour,Ideas,Jobs,Literature,Lost and found,Love,Money,Motivation,Music,News,Opinion,Poem,Politics,Question,Quote,Relationships,Review,Science,Sports,Story,Technology,Travel,Wellbeing,Other".split(",");
+for (const c of CATEGORIES) { $("cat").add(new Option(c)); form.category.add(new Option(c)); }
+$("cat").onchange = render;
+async function load() {
+  $("refresh").disabled = true; $("status").textContent = "Loading notes…";
+  try { notes = await api(); render(); } catch (e) { $("status").textContent = e.message; }
+  $("refresh").disabled = false;
+}
+$("refresh").onclick = load;
+load();
 </script>
 </body>
 </html>
