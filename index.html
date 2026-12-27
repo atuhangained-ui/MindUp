@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MindUp</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Lora:wght@400;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--ink:#14104a;--blue:#3b2bff;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#0f0b33;--ink:#f4f2ff;--blue:#9d94ff}}
@@ -40,23 +40,49 @@ dialog input:not([type=checkbox]),textarea{display:block;width:100%;margin-botto
 .bar [type=button]{flex:0 1 auto}
 [role=alert]{font-weight:600}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+/* curved layout */
+body{font-family:var(--font,"Bricolage Grotesque",system-ui,sans-serif)}
+header{margin:10px 10px 0;border-radius:32px;position:relative}
+#settingsBtn{position:absolute;top:14px;right:14px;background:#fff;color:#14104a;border:0;border-radius:99px;padding:8px 14px;font-size:.85rem}
+.bar.tools{align-items:center;flex-wrap:wrap;gap:6px;padding:14px 12px 6px}
+.bar.tools>*{flex:0 0 auto;font-size:.85rem;border-radius:99px;padding:7px 11px}
+.bar.tools select{border-width:1px}
+.tools button{border-color:transparent}
+.tools [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tools #sort{margin-left:auto}
+article{margin:12px 10px;padding:26px 22px;border-radius:30px;box-shadow:0 10px 24px -14px #14104a80}
+.lead{padding:36px 22px}
+input,textarea,select{border-radius:16px}
+button{border-radius:99px}
+.choices{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 24px}
+.choices [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Mind<br>Up ↗</h1><p>Get it off your mind. Put it up.</p></header>
+<header><button id="settingsBtn">⚙ My settings</button><h1>Mind<br>Up ↗</h1><p>Get it off your mind. Put it up.</p></header>
 <button id="write">Put a note up</button>
-<div class="bar">
+<div class="bar tools">
+  <button id="tabAll" aria-pressed="true">All notes</button>
+  <button id="tabMine" aria-pressed="false">My notes</button>
   <select id="sort" aria-label="Sort by">
-    <option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option>
+    <option value="new">⇅ New</option><option value="old">⇅ Old</option><option value="az">⇅ A–Z</option>
   </select>
   <select id="show" aria-label="Show">
-    <option value="all">All notes</option><option value="open">Open</option><option value="locked">Locked</option>
+    <option value="all">All</option><option value="open">Open</option><option value="locked">Locked</option>
   </select>
 </div>
 <p id="status" role="status">Loading notes…</p>
 <div id="feed"></div>
 </main>
+<dialog id="settings">
+  <h2>My settings</h2>
+  <p>Text size</p>
+  <div class="choices" id="sizes"></div>
+  <p>Font style</p>
+  <div class="choices" id="fonts"></div>
+  <form method="dialog"><button>Done</button></form>
+</dialog>
 <dialog id="editor">
 <form id="form">
   <h2>What’s up?</h2>
@@ -72,6 +98,7 @@ dialog input:not([type=checkbox]),textarea{display:block;width:100%;margin-botto
 <script>
 const $ = (id) => document.getElementById(id);
 let notes = [];
+let onlyMine = false;
 let adminKey = "";
 let mine = {};
 try { mine = JSON.parse(localStorage.getItem("mindup-mine")) || {}; } catch {}
@@ -92,9 +119,9 @@ async function api(data) {
 function render() {
   const sort = $("sort").value, show = $("show").value;
   const list = notes
-    .filter((n) => show === "all" || n.locked === (show === "locked"))
+    .filter((n) => (!onlyMine || mine[n.id]) && (show === "all" || n.locked === (show === "locked")))
     .sort((a, b) => sort === "az" ? a.title.localeCompare(b.title) : sort === "old" ? a.created - b.created : b.created - a.created);
-  $("status").textContent = list.length ? "" : "No notes here yet. Write the first one.";
+  $("status").textContent = list.length ? "" : (onlyMine ? "Notes you publish from this browser show up here." : "No notes here yet. Put the first one up.");
   $("feed").replaceChildren(...list.map(card));
 }
 function card(n, index) {
@@ -148,6 +175,35 @@ function card(n, index) {
   a.append(actions, msg);
   return a;
 }
+const SIZES = { Small: "14px", Medium: "16px", Large: "19px", Huge: "22px" };
+const FONTS = { Bold: '"Bricolage Grotesque",sans-serif', Classic: "Lora,serif", Handwritten: "Caveat,cursive", Simple: "system-ui,sans-serif" };
+let prefs = { size: "Medium", font: "Bold" };
+try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem("mindup-prefs")) }; } catch {}
+function applyPrefs() {
+  document.documentElement.style.fontSize = SIZES[prefs.size];
+  document.documentElement.style.setProperty("--font", FONTS[prefs.font]);
+  choices("sizes", SIZES, "size"); choices("fonts", FONTS, "font");
+  try { localStorage.setItem("mindup-prefs", JSON.stringify(prefs)); } catch {}
+}
+function choices(id, options, key) {
+  $(id).replaceChildren(...Object.keys(options).map((name) => {
+    const b = el("button", name);
+    b.setAttribute("aria-pressed", prefs[key] === name);
+    if (key === "font") b.style.fontFamily = options[name];
+    b.onclick = () => { prefs[key] = name; applyPrefs(); };
+    return b;
+  }));
+}
+function tab(value) {
+  onlyMine = value;
+  $("tabAll").setAttribute("aria-pressed", !value);
+  $("tabMine").setAttribute("aria-pressed", value);
+  render();
+}
+$("tabAll").onclick = () => tab(false);
+$("tabMine").onclick = () => tab(true);
+$("settingsBtn").onclick = () => $("settings").showModal();
+applyPrefs();
 const form = $("form");
 $("write").onclick = () => $("editor").showModal();
 $("cancel").onclick = () => $("editor").close();
