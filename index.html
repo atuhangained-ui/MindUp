@@ -56,6 +56,16 @@ input,textarea,select{border-radius:16px}
 button{border-radius:99px}
 .choices{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 24px}
 .choices [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:root[data-theme=light]{--bg:#fff;--ink:#14104a;--blue:#3b2bff;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f0b33;--ink:#f4f2ff;--blue:#9d94ff;color-scheme:dark}
+[data-mood=pastel] .c0{background:#ffdcc4}[data-mood=pastel] .c1{background:#ffdcef}[data-mood=pastel] .c2{background:#eefbc4}[data-mood=pastel] .c3{background:#d3f3ff}
+[data-mood=midnight] article{color:#f4f2ff}[data-mood=midnight] article input::placeholder{color:#c9c5ee}
+[data-mood=midnight] .c0{background:#231a70}[data-mood=midnight] .c1{background:#4a1650}[data-mood=midnight] .c2{background:#123f3a}[data-mood=midnight] .c3{background:#12305c}
+[data-layout=compact] article{padding:16px 18px;margin:8px 10px;border-radius:22px}
+[data-layout=compact] h2{font-size:1.4rem}
+[data-layout=compact] .body{font-size:1rem;margin:8px 0}
+[data-layout=compact] .clamp{-webkit-line-clamp:2}
+#settings input{display:block;width:100%;margin:8px 0 12px}
 </style>
 </head>
 <body>
@@ -68,9 +78,6 @@ button{border-radius:99px}
   <select id="sort" aria-label="Sort by">
     <option value="new">⇅ New</option><option value="old">⇅ Old</option><option value="az">⇅ A–Z</option>
   </select>
-  <select id="show" aria-label="Show">
-    <option value="all">All</option><option value="open">Open</option><option value="locked">Locked</option>
-  </select>
 </div>
 <p id="status" role="status">Loading notes…</p>
 <div id="feed"></div>
@@ -81,6 +88,16 @@ button{border-radius:99px}
   <div class="choices" id="sizes"></div>
   <p>Font style</p>
   <div class="choices" id="fonts"></div>
+  <p>Theme</p><div class="choices" id="themes"></div>
+  <p>Colour mood</p><div class="choices" id="moods"></div>
+  <p>Reading layout</p><div class="choices" id="layouts"></div>
+  <p>Default sort</p><div class="choices" id="sorts"></div>
+  <label>Pen name<input id="pen" maxlength="40" placeholder="Fills in your name"></label>
+  <p>My data: copy your backup code, then paste it on your other phone to manage the same notes. Keep it private, because anyone with it can delete your notes.</p>
+  <div class="choices"><button id="copy">Copy backup code</button></div>
+  <input id="code" aria-label="Backup code" placeholder="Paste a backup code here">
+  <div class="choices"><button id="restore">Restore my notes</button></div>
+  <p id="dataMsg" role="status"></p>
   <form method="dialog"><button>Done</button></form>
 </dialog>
 <dialog id="editor">
@@ -117,9 +134,9 @@ async function api(data) {
   return out;
 }
 function render() {
-  const sort = $("sort").value, show = $("show").value;
+  const sort = $("sort").value;
   const list = notes
-    .filter((n) => (!onlyMine || mine[n.id]) && (show === "all" || n.locked === (show === "locked")))
+    .filter((n) => (!onlyMine || mine[n.id]))
     .sort((a, b) => sort === "az" ? a.title.localeCompare(b.title) : sort === "old" ? a.created - b.created : b.created - a.created);
   $("status").textContent = list.length ? "" : (onlyMine ? "Notes you publish from this browser show up here." : "No notes here yet. Put the first one up.");
   $("feed").replaceChildren(...list.map(card));
@@ -177,11 +194,20 @@ function card(n, index) {
 }
 const SIZES = { Small: "14px", Medium: "16px", Large: "19px", Huge: "22px" };
 const FONTS = { Bold: '"Bricolage Grotesque",sans-serif', Classic: "Lora,serif", Handwritten: "Caveat,cursive", Simple: "system-ui,sans-serif" };
-let prefs = { size: "Medium", font: "Bold" };
+const same = (...names) => Object.fromEntries(names.map((n) => [n, n]));
+const THEMES = same("Auto", "Light", "Dark"), MOODS = same("Vivid", "Pastel", "Midnight"), LAYOUTS = same("Magazine", "Compact");
+const SORTS = { Newest: "new", Oldest: "old", "A–Z": "az" };
+let prefs = { size: "Medium", font: "Bold", theme: "Auto", mood: "Vivid", layout: "Magazine", sort: "Newest", pen: "" };
 try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem("mindup-prefs")) }; } catch {}
 function applyPrefs() {
   document.documentElement.style.fontSize = SIZES[prefs.size];
   document.documentElement.style.setProperty("--font", FONTS[prefs.font]);
+  const root = document.documentElement;
+  root.dataset.theme = prefs.theme.toLowerCase();
+  root.dataset.mood = prefs.mood.toLowerCase();
+  root.dataset.layout = prefs.layout.toLowerCase();
+  choices("themes", THEMES, "theme"); choices("moods", MOODS, "mood");
+  choices("layouts", LAYOUTS, "layout"); choices("sorts", SORTS, "sort");
   choices("sizes", SIZES, "size"); choices("fonts", FONTS, "font");
   try { localStorage.setItem("mindup-prefs", JSON.stringify(prefs)); } catch {}
 }
@@ -190,7 +216,7 @@ function choices(id, options, key) {
     const b = el("button", name);
     b.setAttribute("aria-pressed", prefs[key] === name);
     if (key === "font") b.style.fontFamily = options[name];
-    b.onclick = () => { prefs[key] = name; applyPrefs(); };
+    b.onclick = () => { prefs[key] = name; applyPrefs(); if (key === "sort") { $("sort").value = SORTS[name]; render(); } };
     return b;
   }));
 }
@@ -204,10 +230,27 @@ $("tabAll").onclick = () => tab(false);
 $("tabMine").onclick = () => tab(true);
 $("settingsBtn").onclick = () => $("settings").showModal();
 applyPrefs();
+$("sort").value = SORTS[prefs.sort];
+$("pen").value = prefs.pen;
+$("pen").oninput = () => { prefs.pen = $("pen").value; applyPrefs(); };
+$("copy").onclick = async () => {
+  if (!Object.keys(mine).length) return ($("dataMsg").textContent = "Publish a note first, then back it up.");
+  $("code").value = btoa(JSON.stringify(mine));
+  try { await navigator.clipboard.writeText($("code").value); $("dataMsg").textContent = "Copied."; }
+  catch { $("code").select(); $("dataMsg").textContent = "Copy the code from the box."; }
+};
+$("restore").onclick = () => {
+  try {
+    const found = Object.entries(JSON.parse(atob($("code").value.trim()))).filter(([, key]) => /^[0-9a-f]{48}$/.test(key));
+    if (!found.length) throw new Error();
+    Object.assign(mine, Object.fromEntries(found)); saveMine(); render();
+    $("code").value = ""; $("dataMsg").textContent = "Restored. Check My notes.";
+  } catch { $("dataMsg").textContent = "That code didn’t work. Copy the whole code and try again."; }
+};
 const form = $("form");
-$("write").onclick = () => $("editor").showModal();
+$("write").onclick = () => { if (!form.author.value) form.author.value = prefs.pen; $("editor").showModal(); };
 $("cancel").onclick = () => $("editor").close();
-$("sort").onchange = $("show").onchange = render;
+$("sort").onchange = render;
 form.locked.onchange = () => {
   form.code.hidden = !form.locked.checked;
   form.code.required = form.locked.checked;
