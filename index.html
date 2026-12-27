@@ -4,50 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MindUp</title>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
-:root{--paper:#eef0ec;--ink:#24202b;--soft:#66616d;--line:#cdd0c9;--plum:#5b4668;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--paper:#1c1a21;--ink:#e8e6e1;--soft:#a29da9;--line:#38343f;--plum:#c3a9d1}}
+:root{--bg:#fff;--ink:#14104a;--blue:#3b2bff;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0b33;--ink:#f4f2ff;--blue:#9d94ff}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Instrument Sans",system-ui,sans-serif}
-main{max-width:660px;margin:auto;padding:24px 22px 80px}
-header,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1,h2,.body{font-family:Newsreader,Georgia,serif;font-weight:500}
-h1{font-size:2.8rem;margin:0}
-h2{font-size:1.9rem;line-height:1.2;margin:0 0 6px}
-.bar{margin:20px 0;border-bottom:1px solid var(--line);padding-bottom:14px}
-article{padding:30px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.body{font-size:1.2rem;font-weight:400;white-space:pre-wrap;margin:12px 0 0}
-small{color:var(--soft)}
-input,textarea,select,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 12px}
-select{background:var(--paper)}
-button{cursor:pointer;border-color:var(--plum);color:var(--plum);font-weight:600}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding-bottom:110px}
+header{background:#3b2bff;color:#fff;padding:28px 20px 22px}
+h1{font-size:clamp(4.2rem,23vw,10rem);font-weight:800;line-height:.85;letter-spacing:-.06em;margin:0}
+header p{margin:16px 0 0;font-size:1.15rem}
+.bar{display:flex;gap:10px;padding:14px 16px}
+.bar>*{flex:1}
+input,textarea,select,button{font:inherit;color:inherit;background:var(--bg);border:2px solid currentColor;border-radius:0;padding:11px 14px}
+button{font-weight:800;cursor:pointer}
 button:disabled{opacity:.5}
-dialog{width:min(560px,92vw);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px}
-dialog input:not([type=checkbox]),textarea{display:block;width:100%;margin-bottom:10px}
-.unlock{display:flex;gap:8px;margin-top:12px}.unlock input{min-width:0;flex:1}
-[role=alert]{color:var(--plum)}
+#write{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:#14104a;color:#fff;border-color:#fff;border-radius:99px;padding:15px 30px;white-space:nowrap}
+#status{padding:0 20px;font-size:1.3rem}
+article{padding:32px 20px;color:#14104a;overflow-wrap:anywhere}
+article input,article button{background:transparent}
+article input::placeholder{color:#14104a}
+.c0{background:#ff8a3d}.c1{background:#ff9ed2}.c2{background:#d4f85a}.c3{background:#8fe3ff}
+h2{font-size:2.2rem;font-weight:800;line-height:1;letter-spacing:-.035em;margin:0 0 10px}
+.lead{padding-top:48px;padding-bottom:48px}
+.lead h2{font-size:clamp(3rem,13vw,5.5rem);line-height:.92}
+.body{font-size:1.2rem;white-space:pre-wrap;margin:16px 0}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.unlock{display:flex;gap:8px;margin-top:18px}.unlock input{flex:1;min-width:0}
+dialog{width:min(600px,100vw);max-width:100vw;height:100dvh;max-height:100dvh;border:0;padding:24px 20px;background:var(--bg);color:var(--ink)}
+dialog h2{font-size:3rem}
+dialog input:not([type=checkbox]),textarea{display:block;width:100%;margin-bottom:12px}
+[name=title]{font-size:1.6rem;font-weight:800}
+#publish{background:#3b2bff;border-color:#3b2bff;color:#fff}
+.bar [type=button]{flex:0 1 auto}
+[role=alert]{font-weight:600}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>MindUp</h1><button id="write">Write a note</button></header>
+<header><h1>Mind<br>Up ↗</h1><p>Get it off your mind. Put it up.</p></header>
+<button id="write">Put a note up</button>
 <div class="bar">
   <select id="sort" aria-label="Sort by">
-    <option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A-Z</option>
+    <option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A–Z</option>
   </select>
   <select id="show" aria-label="Show">
     <option value="all">All notes</option><option value="open">Open</option><option value="locked">Locked</option>
   </select>
 </div>
-<p id="status" role="status">Loading notes...</p>
+<p id="status" role="status">Loading notes…</p>
 <div id="feed"></div>
 </main>
 <dialog id="editor">
 <form id="form">
-  <h2>New note</h2>
+  <h2>What’s up?</h2>
   <input name="title" placeholder="Title" maxlength="100" required>
-  <textarea name="body" rows="8" placeholder="What's on your mind?" maxlength="5000" required></textarea>
+  <textarea name="body" rows="8" placeholder="What’s on your mind?" maxlength="5000" required></textarea>
   <input name="author" placeholder="Your name (optional)" maxlength="40">
   <p><label><input type="checkbox" name="locked"> Lock with a code (the title stays visible)</label></p>
   <input name="code" type="password" placeholder="Code, 6+ characters" minlength="6" maxlength="64" hidden>
@@ -62,6 +76,7 @@ let adminKey = "";
 let mine = {};
 try { mine = JSON.parse(localStorage.getItem("mindup-mine")) || {}; } catch {}
 function saveMine() { try { localStorage.setItem("mindup-mine", JSON.stringify(mine)); } catch {} }
+// textContent only, so nobody can inject code through a note
 function el(tag, content, cls) {
   const e = document.createElement(tag);
   if (content) e.textContent = content;
@@ -71,7 +86,7 @@ function el(tag, content, cls) {
 async function api(data) {
   const r = await fetch("/api/notes", data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const out = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(out.error || "Couldn't reach MindUp. Try again.");
+  if (!r.ok) throw new Error(out.error || "Couldn’t reach MindUp. Try again.");
   return out;
 }
 function render() {
@@ -82,38 +97,55 @@ function render() {
   $("status").textContent = list.length ? "" : "No notes here yet. Write the first one.";
   $("feed").replaceChildren(...list.map(card));
 }
-function card(n) {
-  const a = el("article");
+function card(n, index) {
+  let h = 0;
+  for (const c of n.id) h = (h + c.charCodeAt(0)) % 4;
+  const a = el("article", "", "c" + h + (index === 0 ? " lead" : ""));
   a.append(el("h2", n.title), el("small", `${n.author || "Anonymous"}, ${new Date(n.created).toLocaleDateString(undefined, { dateStyle: "medium" })}`));
-  if (!n.locked) a.append(el("p", n.body, "body"));
-  else {
-    const f = el("form", "", "unlock"), i = el("input"), msg = el("p");
-    i.type = "password"; i.placeholder = "Enter code"; i.required = true;
-    msg.setAttribute("role", "alert");
-    f.append(i, el("button", "Open"));
+  const actions = el("div", "", "actions");
+  const msg = el("p");
+  msg.setAttribute("role", "alert");
+  if (!n.locked) {
+    const p = el("p", n.body, "body");
+    a.append(p);
+    if (n.body.length > 160 || n.body.split("\n").length > 4) {
+      p.classList.add("clamp");
+      const more = el("button", "Read it all");
+      more.onclick = () => { more.textContent = p.classList.toggle("clamp") ? "Read it all" : "Show less"; };
+      actions.append(more);
+    }
+  } else {
+    const f = el("form", "", "unlock"), i = el("input");
+    i.type = "password"; i.placeholder = "🔒 Secret code"; i.required = true;
+    f.append(i, el("button", "Unlock"));
     f.onsubmit = async (e) => {
-      e.preventDefault();
+      e.preventDefault(); msg.textContent = "";
       try {
         const { body } = await api({ action: "unlock", id: n.id, code: i.value });
-        f.replaceWith(el("p", body, "body")); msg.remove();
+        f.replaceWith(el("p", body, "body"));
       } catch (err) { msg.textContent = err.message; }
     };
-    a.append(f, msg);
+    a.append(f);
   }
   const key = adminKey || mine[n.id];
   if (key) {
     const del = el("button", "Delete note");
-    del.style.marginTop = "14px";
+    let armed = false;
     del.onclick = async () => {
-      if (!confirm("Delete this note for everyone?")) return;
+      if (!armed) {
+        armed = true; del.textContent = "Tap again to delete";
+        setTimeout(() => { armed = false; del.textContent = "Delete note"; }, 4000);
+        return;
+      }
       try {
         await api({ action: "delete", id: n.id, key });
         notes = notes.filter((x) => x.id !== n.id);
         delete mine[n.id]; saveMine(); render();
-      } catch (err) { alert(err.message); }
+      } catch (err) { msg.textContent = err.message; }
     };
-    a.append(el("div"), del);
+    actions.append(del);
   }
+  a.append(actions, msg);
   return a;
 }
 const form = $("form");
@@ -136,6 +168,7 @@ form.onsubmit = async (e) => {
   } catch (err) { $("error").textContent = err.message; }
   $("publish").disabled = false;
 };
+// Visit yoursite/#admin to sign in as admin
 async function adminLogin() {
   if (location.hash !== "#admin") return;
   const key = prompt("Admin key");
