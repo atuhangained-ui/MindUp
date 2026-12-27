@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MindUp</title>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#eef0ec;--ink:#24202b;--soft:#66616d;--line:#cdd0c9;--plum:#5b4668;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--paper:#1c1a21;--ink:#e8e6e1;--soft:#a29da9;--line:#38343f;--plum:#c3a9d1}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Instrument Sans",system-ui,sans-serif}
+main{max-width:660px;margin:auto;padding:24px 22px 80px}
+header,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1,h2,.body{font-family:Newsreader,Georgia,serif;font-weight:500}
+h1{font-size:2.8rem;margin:0}
+h2{font-size:1.9rem;line-height:1.2;margin:0 0 6px}
+.bar{margin:20px 0;border-bottom:1px solid var(--line);padding-bottom:14px}
+article{padding:30px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.body{font-size:1.2rem;font-weight:400;white-space:pre-wrap;margin:12px 0 0}
+small{color:var(--soft)}
+input,textarea,select,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+select{background:var(--paper)}
+button{cursor:pointer;border-color:var(--plum);color:var(--plum);font-weight:600}
+button:disabled{opacity:.5}
+dialog{width:min(560px,92vw);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px}
+dialog input:not([type=checkbox]),textarea{display:block;width:100%;margin-bottom:10px}
+.unlock{display:flex;gap:8px;margin-top:12px}.unlock input{min-width:0;flex:1}
+[role=alert]{color:var(--plum)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>MindUp</h1><button id="write">Write a note</button></header>
+<div class="bar">
+  <select id="sort" aria-label="Sort by">
+    <option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">Title A-Z</option>
+  </select>
+  <select id="show" aria-label="Show">
+    <option value="all">All notes</option><option value="open">Open</option><option value="locked">Locked</option>
+  </select>
+</div>
+<p id="status" role="status">Loading notes...</p>
+<div id="feed"></div>
+</main>
+<dialog id="editor">
+<form id="form">
+  <h2>New note</h2>
+  <input name="title" placeholder="Title" maxlength="100" required>
+  <textarea name="body" rows="8" placeholder="What's on your mind?" maxlength="5000" required></textarea>
+  <input name="author" placeholder="Your name (optional)" maxlength="40">
+  <p><label><input type="checkbox" name="locked"> Lock with a code (the title stays visible)</label></p>
+  <input name="code" type="password" placeholder="Code, 6+ characters" minlength="6" maxlength="64" hidden>
+  <p id="error" role="alert"></p>
+  <div class="bar"><button type="button" id="cancel">Cancel</button><button id="publish">Publish</button></div>
+</form>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+let notes = [];
+let adminKey = "";
+let mine = {};
+try { mine = JSON.parse(localStorage.getItem("mindup-mine")) || {}; } catch {}
+function saveMine() { try { localStorage.setItem("mindup-mine", JSON.stringify(mine)); } catch {} }
+function el(tag, content, cls) {
+  const e = document.createElement(tag);
+  if (content) e.textContent = content;
+  if (cls) e.className = cls;
+  return e;
+}
+async function api(data) {
+  const r = await fetch("/api/notes", data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || "Couldn't reach MindUp. Try again.");
+  return out;
+}
+function render() {
+  const sort = $("sort").value, show = $("show").value;
+  const list = notes
+    .filter((n) => show === "all" || n.locked === (show === "locked"))
+    .sort((a, b) => sort === "az" ? a.title.localeCompare(b.title) : sort === "old" ? a.created - b.created : b.created - a.created);
+  $("status").textContent = list.length ? "" : "No notes here yet. Write the first one.";
+  $("feed").replaceChildren(...list.map(card));
+}
+function card(n) {
+  const a = el("article");
+  a.append(el("h2", n.title), el("small", `${n.author || "Anonymous"}, ${new Date(n.created).toLocaleDateString(undefined, { dateStyle: "medium" })}`));
+  if (!n.locked) a.append(el("p", n.body, "body"));
+  else {
+    const f = el("form", "", "unlock"), i = el("input"), msg = el("p");
+    i.type = "password"; i.placeholder = "Enter code"; i.required = true;
+    msg.setAttribute("role", "alert");
+    f.append(i, el("button", "Open"));
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const { body } = await api({ action: "unlock", id: n.id, code: i.value });
+        f.replaceWith(el("p", body, "body")); msg.remove();
+      } catch (err) { msg.textContent = err.message; }
+    };
+    a.append(f, msg);
+  }
+  const key = adminKey || mine[n.id];
+  if (key) {
+    const del = el("button", "Delete note");
+    del.style.marginTop = "14px";
+    del.onclick = async () => {
+      if (!confirm("Delete this note for everyone?")) return;
+      try {
+        await api({ action: "delete", id: n.id, key });
+        notes = notes.filter((x) => x.id !== n.id);
+        delete mine[n.id]; saveMine(); render();
+      } catch (err) { alert(err.message); }
+    };
+    a.append(el("div"), del);
+  }
+  return a;
+}
+const form = $("form");
+$("write").onclick = () => $("editor").showModal();
+$("cancel").onclick = () => $("editor").close();
+$("sort").onchange = $("show").onchange = render;
+form.locked.onchange = () => {
+  form.code.hidden = !form.locked.checked;
+  form.code.required = form.locked.checked;
+  form.code.disabled = !form.locked.checked;
+};
+form.locked.onchange();
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  $("publish").disabled = true; $("error").textContent = "";
+  try {
+    const { ownerKey, ...note } = await api({ title: form.title.value, body: form.body.value, author: form.author.value, locked: form.locked.checked, code: form.code.value });
+    mine[note.id] = ownerKey; saveMine(); notes.push(note);
+    form.reset(); form.locked.onchange(); $("editor").close(); render();
+  } catch (err) { $("error").textContent = err.message; }
+  $("publish").disabled = false;
+};
+async function adminLogin() {
+  if (location.hash !== "#admin") return;
+  const key = prompt("Admin key");
+  if (!key) return;
+  try { await api({ action: "admin", key }); adminKey = key; render(); } catch (err) { alert(err.message); }
+}
+addEventListener("hashchange", adminLogin);
+adminLogin();
+api().then((d) => { notes = d; render(); }).catch((e) => { $("status").textContent = e.message; });
+</script>
+</body>
+</html>
